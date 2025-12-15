@@ -1,0 +1,225 @@
+-- Forgotten Kingdom Basalt Veins Auto Mine Script (Keyless, Mobile/PC Compatible)
+-- Toggle GUI, Draggable, Transparent, Close Button
+-- Host on GitHub raw: loadstring(game:HttpGet("YOUR_RAW_URL"))()
+-- Optimized for 2nd Island Ruined Cave - Filters "Basalt Vein" rocks
+-- TPs 7.8 studs beneath lowest point of rock for optimal mining
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- Wait for character
+local function waitForChar()
+    local char = player.Character or player.CharacterAdded:Wait()
+    return char:WaitForChild("HumanoidRootPart", 10), char:WaitForChild("Humanoid")
+end
+
+local char, humanoid = waitForChar()
+
+-- GUI Creation
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BasaltVeinsAutoMine"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 320, 0, 140)
+mainFrame.Position = UDim2.new(0.5, -160, 0.5, -70)
+mainFrame.BackgroundColor3 = Color3.new(0.05, 0.05, 0.15)
+mainFrame.BackgroundTransparency = 0.3
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+local uicorner = Instance.new("UICorner")
+uicorner.CornerRadius = UDim.new(0, 12)
+uicorner.Parent = mainFrame
+
+-- Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -30, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "⛏️ Forgotten Kingdom Basalt Veins"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.TextScaled = true
+title.Font = Enum.Font.GothamBold
+title.Parent = mainFrame
+
+-- Close Button
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 25, 0, 25)
+closeBtn.Position = UDim2.new(1, -28, 0, 2)
+closeBtn.BackgroundColor3 = Color3.new(0.8, 0.2, 0.2)
+closeBtn.BackgroundTransparency = 0.2
+closeBtn.Text = "✕"
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.TextScaled = true
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Parent = mainFrame
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 8)
+closeCorner.Parent = closeBtn
+
+-- Toggle Button
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Size = UDim2.new(0.9, 0, 0, 45)
+toggleBtn.Position = UDim2.new(0.05, 0, 0, 40)
+toggleBtn.BackgroundColor3 = Color3.new(0.8, 0.2, 0.2)
+toggleBtn.Text = "Auto Mine: OFF"
+toggleBtn.TextColor3 = Color3.new(1, 1, 1)
+toggleBtn.TextScaled = true
+toggleBtn.Font = Enum.Font.GothamBold
+toggleBtn.Parent = mainFrame
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 10)
+toggleCorner.Parent = toggleBtn
+
+-- Status Label
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(0.9, 0, 0, 25)
+statusLabel.Position = UDim2.new(0.05, 0, 0, 90)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Ready - Go to Forgotten Kingdom"
+statusLabel.TextColor3 = Color3.new(0.8, 1, 0.8)
+statusLabel.TextScaled = true
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = mainFrame
+
+-- Draggable (PC & Mobile)
+local dragging, dragStart, startPos
+local function updateInput(input)
+    local delta = input.Position - dragStart
+    mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+
+mainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        updateInput(input)
+    end
+end)
+
+-- Auto Mine Logic
+local autoMineEnabled = false
+
+local function getPickaxe()
+    for _, tool in pairs(player.Backpack:GetChildren()) do
+        if tool:IsA("Tool") and string.find(string.lower(tool.Name), "pick") then return tool end
+    end
+    local equipped = char:FindFirstChildOfClass("Tool")
+    if equipped and string.find(string.lower(equipped.Name), "pick") then return equipped end
+    return nil
+end
+
+local function getNearestRock()
+    local rocksFolder = workspace:FindFirstChild("Rocks")
+    if not rocksFolder then 
+        statusLabel.Text = "Rocks folder not found!"
+        return nil 
+    end
+    
+    local nearestRock, shortestDist = nil, math.huge
+    local playerPos = char.HumanoidRootPart.Position
+    
+    for _, rock in pairs(rocksFolder:GetChildren()) do
+        if rock:IsA("Model") and rock:GetPivot() and (string.find(string.lower(rock.Name), "basalt") and string.find(string.lower(rock.Name), "vein")) then
+            local rockPos = rock:GetPivot().Position
+            local dist = (rockPos - playerPos).Magnitude
+            if dist < shortestDist and dist < 500 then
+                shortestDist = dist
+                nearestRock = rock
+            end
+        end
+    end
+    
+    if nearestRock then
+        statusLabel.Text = string.format("Mining %s (%.0f studs)", nearestRock.Name, shortestDist)
+        statusLabel.TextColor3 = Color3.new(0.2, 1, 0.2)
+    else
+        statusLabel.Text = "No Basalt Veins nearby! (500 stud range)"
+        statusLabel.TextColor3 = Color3.new(1, 0.8, 0.2)
+    end
+    return nearestRock
+end
+
+local function toggleAutoMine()
+    autoMineEnabled = not autoMineEnabled
+    
+    if autoMineEnabled then
+        toggleBtn.Text = "Auto Mine: ON"
+        toggleBtn.BackgroundColor3 = Color3.new(0.2, 0.8, 0.2)
+        statusLabel.Text = "Started! (Equip pickaxe)"
+        
+        task.spawn(function()
+            while autoMineEnabled do
+                pcall(function()
+                    char, humanoid = waitForChar()
+                    
+                    -- Equip pickaxe
+                    local pickaxe = getPickaxe()
+                    if pickaxe and pickaxe.Parent ~= char then
+                        humanoid:EquipTool(pickaxe)
+                        task.wait(0.5)
+                    end
+                    
+                    pickaxe = getPickaxe()
+                    if pickaxe and pickaxe.Parent == char then
+                        local rock = getNearestRock()
+                        if rock then
+                            local pivotCF = rock:GetPivot()
+                            local bbCF, bbSize = pcall(function() return rock:GetBoundingBox() end)
+                            if bbSize then
+                                local lowestY = bbCF.Position.Y - bbSize.Y / 2
+                                local mineY = lowestY - 7.8
+                                local relativeY = mineY - pivotCF.Position.Y
+                                
+                                char.HumanoidRootPart.CFrame = pivotCF * CFrame.new(0, relativeY, -6) * CFrame.Angles(0, math.pi, 0)
+                                task.wait(0.15)
+                                pickaxe:Activate()
+                            end
+                        end
+                    else
+                        statusLabel.Text = "No pickaxe! (Need 78+ power for veins)"
+                        statusLabel.TextColor3 = Color3.new(1, 0.4, 0.4)
+                    end
+                end)
+                task.wait(0.45)
+            end
+        end)
+    else
+        toggleBtn.Text = "Auto Mine: OFF"
+        toggleBtn.BackgroundColor3 = Color3.new(0.8, 0.2, 0.2)
+        statusLabel.Text = "Stopped!"
+        statusLabel.TextColor3 = Color3.new(1, 0.6, 0.6)
+    end
+end
+
+toggleBtn.MouseButton1Click:Connect(toggleAutoMine)
+closeBtn.MouseButton1Click:Connect(function()
+    autoMineEnabled = false
+    screenGui:Destroy()
+end)
+
+-- Respawn Handler
+player.CharacterAdded:Connect(function(newChar)
+    char, humanoid = waitForChar()
+end)
+
+print("🌋 Basalt Veins Auto Mine Loaded! Head to Ruined Cave, Toggle ON.")
